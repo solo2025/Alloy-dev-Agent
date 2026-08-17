@@ -1,0 +1,8 @@
+{
+  "name": "matagent",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "packages/frontend-sdk"
+  ]
+}

@@ -1,0 +1,58 @@
+# MatOps Alert Daemon — 独立告警服务（服务器版）
+# 使用: docker compose -f docker-compose.alert.yml up -d
+# 依赖: 主 docker-compose 已启动（需访问 JSONL 日志 + docker.sock）
+#
+# 重要: 敏感配置通过环境变量注入，请勿将实际密钥写入此文件。
+#       复制 docker-compose.alert.yml.example 为 docker-compose.alert.yml 后填入真实值。
+
+version: "3.8"
+
+services:
+  matops-alert:
+    image: ${MATOPS_ALERT_IMAGE:-192.168.7.102:5000/matops-alert:latest}
+    container_name: matops-alert
+    restart: always
+    command: ["--bot", "--bot-port", "8090", "--logs-root", "/app"]
+
+    volumes:
+      # 全服务 JSONL 日志（.log 文件，每行 JSON）
+      - /home/dckj/TopMat_Agent/shared_logs:/app/services:ro
+      # 告警状态持久化
+      - /home/dckj/TopMat_Agent/alert_state:/app/alert_state
+      # 容器管理
+      - /var/run/docker.sock:/var/run/docker.sock
+      # 飞书认证
+      - /root/.lark-cli:/root/.lark-cli
+      # 开发热更新（仅限这些文件，其余需重建镜像）
+      - /home/dckj/TopMat_Agent/packages/matops/src/matops/alerting/bot.py:/app/packages/matops/src/matops/alerting/bot.py:ro
+      - /home/dckj/TopMat_Agent/packages/matops/src/matops/alerting/daemon.py:/app/packages/matops/src/matops/alerting/daemon.py:ro
+      - /home/dckj/TopMat_Agent/packages/matops/src/matops/commands/alert.py:/app/packages/matops/src/matops/commands/alert.py:ro
+      - /home/dckj/TopMat_Agent/packages/matops/config:/app/packages/matops/config:ro
+
+    environment:
+      # 飞书
+      - MATOPS_ALERT_CHAT_ID=${MATOPS_ALERT_CHAT_ID}
+      # LLM (qwen-plus via dashscope)
+      - MATOPS_BOT_MODEL=${MATOPS_BOT_MODEL:-qwen-plus}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      # 数据库
+      - SUPABASE_DB_URL=${SUPABASE_DB_URL}
+      # LangSmith
+      - LANGSMITH_API_KEY=${LANGSMITH_API_KEY}
+      - LANGSMITH_ENDPOINT=${LANGSMITH_ENDPOINT:-https://api.smith.langchain.com}
+      # 其他
+      # lark-cli 认证自动恢复
+      - MATOPS_LARK_APP_ID=${MATOPS_LARK_APP_ID}
+      - MATOPS_LARK_APP_SECRET=${MATOPS_LARK_APP_SECRET}
+      - MATOPS_NO_BANNER=1
+
+    ports:
+      - "8090:8090"
+
+    healthcheck:
+      test: ["CMD", "python", "-c", "from matops.alerting.config import load_rules; load_rules('/app/packages/matops/config/alert_rules.toml')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

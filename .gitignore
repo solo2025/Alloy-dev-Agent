@@ -1,0 +1,173 @@
+# ── 依赖 ──────────────────────────────────────────────
+node_modules/
+.pnp/
+.pnp.js
+
+# ── 构建产物 ──────────────────────────────────────────
+dist/
+build/
+*.egg-info/
+*.egg
+
+# ── Python ────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+env/
+
+# ── 环境变量 ────────────────────────────────────────────
+# 含密钥的基础设施配置（不得提交），通过 .example 文件分发模板
+.env
+infra.env
+infra.deploy.env
+.env.local
+.env.*.local
+*.bak.*
+*.bak
+
+# ── IDE / 编辑器 ──────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ── OS 系统文件 ───────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── 日志 ──────────────────────────────────────────────
+*.log
+logs/
+
+# ── AI Agent 工作区（非项目源码） ─────────────────────
+.agent/
+.agents/
+.gemini/
+.cursor/
+.antigravityignore
+当前已完成工作总结.md
+
+# ── 杂项 ──────────────────────────────────────────────
+*.tsbuildinfo
+.turbo/
+coverage/
+
+# ── 大型文档与二进制资料（设计稿、论文、导出包等，默认不进库） ──
+*.pdf
+*.docx
+*.doc
+*.xlsx
+*.xls
+*.pptx
+*.ppt
+*.epub
+*.mobi
+*.chm
+*.ai
+*.psd
+*.rar
+*.7z
+*.tar.gz
+*.tgz
+*.zip
+*.mp4
+*.mov
+*.mkv
+*.webm
+# 若个别文件必须入库：使用 `git add -f <路径>`，或在此段下方添加 `!路径/文件名` 白名单。
+
+# ── 业务输出 ──────────────────────────────────────────────
+# 各 Agent 生成的分析报告、临时文件、推理产物等
+**/outputs/
+**/reports/
+test_direct_stream.py
+matagent-images.tar
+
+inspect.json
+
+# ── npm lock ────────────────────────────────────────────
+package-lock.json
+
+
+# ── PPT Master 图标库（来自外部 ppt-master 仓库，Docker build 前需手动复制） ──
+# 恢复方法: cp -r D:/DCKJ/ppt-master/skills/ppt-master/templates/icons skills/ppt-master/templates/icons
+skills/
+/docs/ppt_microservice_observability/assets_v2/
+/docs/ppt_microservice_observability/generate_microservice_observability_ppt*.py
+/services/cemented-carbide/PPT/
+/services/cemented-carbide/scratch/
+
+# ── POC 服务（试验性，不纳入版本管理） ─────────────────
+/services/poc-echo-agent/
+
+# ── 运行时临时文件 ──────────────────────────────────────
+/.temp/
+/.workspace/
+/.playwright-mcp/
+**/workspace/
+nul
+
+# ── 中间产物图片 ───────────────────────────────────────
+/bohrium-*.png
+/eureka-*.png
+/matchat-*.png
+/battery_structure.png
+/carbide_coating.png
+
+# ── 临时演示/测试文件 ───────────────────────────────────
+/MatAgent_Home_Demo*.html
+# /TopMatAgent_Ultimate_Harmony.html
+
+# ── 本地文档与设计 ──────────────────────────────────────
+/awesome-design-md/
+
+# ── 内部运维文档（含服务器IP、密码、密钥等敏感信息） ──────
+/docs/operations/
+
+# ── general-agent 运行时产物 ─────────────────────────────
+/services/general-agent/logs/
+/services/general-agent/reports/
+/services/general-agent/workspace/
+
+# ── 本地临时测试、诊断与自愈辅助脚本 ───────────────────
+/TopMatAgent_*.html
+/check_encoding.py
+/diagnose.txt
+/matops_output.txt
+/matops_state.txt
+/rebuild_harmony.py
+/refactor_drawer.py
+/scratch/
+/tmp/
+/state.txt
+/state_debug.json
+/upload_to_feishu.ps1
+/upload_to_feishu.py
+*.db
+**/state.db
+# /services/cemented-carbide/docs/
+
+# ── 前端临时或未跟踪目录 ──
+frontend/src/plugins/fireproof-insulation/molecular-sandbox-react/
+
+# ── 运行时业务数据 ──────────────────────────────────────────
+**/results/
+
+# ── 临时解压或备份的前端展示看板 ────────────────────────────
+/TopMat_Fireproof_Insulation_DS-main/
+
+# ── 外部独立的 PPT 生成排版工具流水线 ──────────────────────
+/ppt-engineering-workflow/
+
+# ── 汇报与答辩脚本（禁止入库） ───────────────────────────
+**/docs/**/*汇报*
+**/docs/**/*领导*
+**/docs/**/*应答*
+
+# ── Lark-cli 临时上传与请求缓存 ───────────────────────────
+**/docs/_tmp_*

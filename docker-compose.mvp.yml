@@ -1,0 +1,225 @@
+# ============================================================
+# MatAgent MVP — Docker Compose 完整部署配置
+# ============================================================
+#
+# 路由架构：
+#   Browser → Nginx(:80) → 各 Agent 服务 + 前端静态文件
+#
+# 快速启动（本机含源码，直接构建）：
+#   cp infra.env.example                    infra.env              # 基础设施配置（共享）
+#   cp services/aluminum-alloy/.env.example services/aluminum-alloy/.env  # 业务配置
+#   cp services/cemented-carbide/.env.example  services/cemented-carbide/.env   # 业务配置
+#   cp frontend/.env.example                frontend/.env.production
+#   # 编辑 infra.env 和各 .env 文件填入实际值
+#   # 前端：推荐用下方「网关镜像」内嵌构建产物；若仍用宿主机 dist，可改用纯 nginx 镜像并自行挂载 volume
+#   docker compose -f docker-compose.mvp.yml up -d
+#
+# 配置文件说明：
+#   infra.deploy.env → Docker 内网部署专用（内网 IP，无 NAT 问题）
+#   infra.env        → 本地开发用（公网 IP，适合外网访问）
+#
+# 镜像推送到仓库后，在服务器仅拉取部署：
+#   cp deploy.env.example .env && 编辑 MATAGENT_REGISTRY / MATAGENT_TAG
+#   docker compose -f docker-compose.mvp.yml pull
+#   docker compose -f docker-compose.mvp.yml up -d
+#
+# 本地构建并推送全部镜像（网关含前端静态资源 + Nginx；需已 docker login）：
+#   cp deploy.env.example .env && 编辑 MATAGENT_REGISTRY、MATAGENT_TAG、VITE_*（生产 API/Supabase）
+#   docker compose -f docker-compose.mvp.yml build
+#   docker compose -f docker-compose.mvp.yml push
+#
+# 查看日志：
+#   docker compose -f docker-compose.mvp.yml logs -f aluminum-alloy
+#
+# 新增 Agent：
+#   1. 在 services/ 下创建新服务目录（参考 cemented-carbide 结构）
+#   2. 在此文件中添加新的 service 块（参考 cemented-carbide 块）
+#   3. 在 nginx/nginx.conf 中添加对应 location 块
+#   4. 在 frontend/constants/projects.ts 注册新项目
+# ============================================================
+
+services:
+
+  # ── 网关：Nginx + 前端静态（镜像内嵌 dist，便于 push 部署） ───────
+  nginx:
+    image: ${MATAGENT_REGISTRY:-matagent}/topmat_agent-web:${MATAGENT_TAG:-latest}
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_AGENT_REGISTRY: ${VITE_AGENT_REGISTRY:-aluminum_alloy=,cemented_carbide=/agents/cemented-carbide,fireproof_insulation=/agents/fireproof-insulation}
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
+        VITE_AGENT_ID: ${VITE_AGENT_ID:-aluminum_alloy}
+        VITE_AUTH_PROVIDER: ${VITE_AUTH_PROVIDER:-both}
+        VITE_GUEST_MODE_ENABLED: ${VITE_GUEST_MODE_ENABLED:-false}
+    ports:
+      - "80:80"
+      # - "443:443"  # 若需容器内 TLS：自定义镜像或挂载含 ssl 的 nginx.conf + 证书 volume
+    extra_hosts:
+      - "matops-alert:192.168.0.202" # 保证 Nginx 在没有告警容器时也能解析成功并启动
+    depends_on:
+      aluminum-alloy:
+        condition: service_healthy
+      cemented-carbide:
+        condition: service_healthy
+      ppt-master:
+        condition: service_healthy
+      general-agent:
+        condition: service_healthy
+      fireproof-insulation:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # ── 铝合金 Agent 服务 (:8081) ─────────────────────────────────
+  aluminum-alloy:
+    image: ${MATAGENT_REGISTRY:-matagent}/topmat_agent-aluminum-alloy:${MATAGENT_TAG:-latest}
+    build:
+      context: .
+      dockerfile: services/aluminum-alloy/Dockerfile
+    env_file:
+      - ./infra.deploy.env                    # 基础设施层（内网部署配置）
+      - ./services/aluminum-alloy/.env       # 业务层（LLM Key、MCP 等，可覆盖 infra）
+    expose:
+      - "8081"       # 仅内网暴露，通过 Nginx 路由
+    environment:
+      - PYTHONUNBUFFERED=1
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8081", "--timeout-keep-alive", "65"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8081/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  # ── 硬质合金 Agent 服务 (:8084) ───────────────────────────────
+  cemented-carbide:
+    image: ${MATAGENT_REGISTRY:-matagent}/topmat_agent-cemented-carbide:${MATAGENT_TAG:-latest}
+    build:
+      context: .
+      dockerfile: services/cemented-carbide/Dockerfile
+    env_file:
+      - ./infra.deploy.env                    # 基础设施层（内网部署配置）
+      - ./services/cemented-carbide/.env        # 业务层（向量库、RAG 等，可覆盖 infra）
+    expose:
+      - "8084"       # 仅内网暴露，通过 Nginx 路由
+    environment:
+      - PYTHONUNBUFFERED=1
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8084", "--timeout-keep-alive", "65"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8084/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  # ── PPT Master Agent (:8085) ──────────────────────────────────
+  ppt-master:
+    image: ${MATAGENT_REGISTRY:-matagent}/topmat_agent-ppt-master:${MATAGENT_TAG:-latest}
+    build:
+      context: .
+      dockerfile: services/ppt-master-agent/Dockerfile
+    env_file:
+      - ./infra.deploy.env                    # 基础设施层
+      - ./services/ppt-master-agent/.env     # 业务层 (PPT_WORKSPACE_ROOT 等)
+    expose:
+      - "8085"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PPT_WORKSPACE_ROOT=/workspace
+      - PPT_ICONS_DIR=/srv/templates/icons
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8085", "--timeout-keep-alive", "65"]
+    volumes:
+      # PPT 项目工作区: named volume, 跨容器重启持久化
+      - ppt_workspace:/workspace
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8085/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 25s
+
+  # ── 通用 Agent 服务 (:8080) ──────────────────────────────────
+  general-agent:
+    image: ${MATAGENT_REGISTRY:-matagent}/topmat_agent-general-agent:${MATAGENT_TAG:-latest}
+    build:
+      context: .
+      dockerfile: services/general-agent/Dockerfile
+    env_file:
+      - ./infra.deploy.env                    # 基础设施层（内网部署配置）
+      - ./services/general-agent/.env         # 业务层（LLM Key、MCP 等）
+    expose:
+      - "8080"
+    environment:
+      - PYTHONUNBUFFERED=1
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--timeout-keep-alive", "65"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 25s
+
+  # ── 新增 Agent 模板（复制此块并修改） ─────────────────────────
+  # {new-agent-name}:
+  #   image: ${MATAGENT_REGISTRY:-matagent}/{new-agent-name}:${MATAGENT_TAG:-latest}
+  #   build:
+  #     context: .
+  #     dockerfile: services/{new-agent-name}/Dockerfile
+  #   env_file:
+  #     - ./infra.env
+  #     - ./services/{new-agent-name}/.env
+  #   expose:
+  #     - "{port}"
+  #   environment:
+  #     - PYTHONUNBUFFERED=1
+  #   restart: unless-stopped
+  #   healthcheck:
+  #     test: ["CMD", "python", "-c",
+  #            "import urllib.request; urllib.request.urlopen('http://localhost:{port}/health')"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 20s
+
+  # ── 防火隔热材料 Agent 服务 (:8086) ───────────────────────────────
+  fireproof-insulation:
+    image: ${MATAGENT_REGISTRY:-matagent}/topmat_agent-fireproof-insulation:${MATAGENT_TAG:-latest}
+    build:
+      context: .
+      dockerfile: services/fireproof-insulation/Dockerfile
+    env_file:
+      - ./infra.deploy.env                    # 基础设施层（内网部署配置）
+      - ./services/fireproof-insulation/.env  # 业务层 (LLM Key 等)
+    expose:
+      - "8086"       # 仅内网暴露，通过 Nginx 路由
+    environment:
+      - PYTHONUNBUFFERED=1
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8086", "--timeout-keep-alive", "65"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8086/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 25s
+
+
+volumes:
+  ppt_workspace:
+    driver: local
+

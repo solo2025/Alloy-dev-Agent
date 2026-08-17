@@ -1,0 +1,30 @@
+# MatAgent 根构建上下文（docker-compose build context: .）— 缩小体积、避免机密进镜像
+.git
+**/.git
+
+# 前端：matagent-web 镜像在 Docker 内 npm run build；排除本地依赖与旧 dist
+frontend/node_modules
+frontend/dist
+
+# Python
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/*.egg-info
+**/.venv
+**/venv
+**/*.pyc
+
+# 本地环境与密钥（运行时通过 compose env_file 挂载，勿 COPY）
+**/.env
+**/.env.*
+!**/.env.example
+
+# 日志与生成物
+**/logs
+services/aluminum-alloy/reports
+
+# IDE
+.idea
+.vscode
